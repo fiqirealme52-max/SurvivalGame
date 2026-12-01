@@ -3,9 +3,9 @@
 // steered by a simple autopilot — gather what is needed, craft the fire,
 // fence and spear, then hold the firelight — so the frame is what a real
 // game looks like and the same seed always gives the same frame.
-import { STEP } from './config.js';
+import { STEP, BOAR } from './config.js';
 import { canAfford } from './crafting.js';
-import { spawnHowler } from './enemies.js';
+import { spawnHowler, spawnBoar, spawnStalker, createBoar, createStalker } from './enemies.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 5;
@@ -166,6 +166,31 @@ function ensureWolves(world, count) {
   for (let i = 0; i < 120; i += 1) world.step(STEP, autopilot(world.state, 'camp'));
 }
 
+function ensureNewFoes(world) {
+  // One boar and one stalker IN FRAME, so the new content is visible in
+  // the staged shots — the old version spawned them 520–720px away and
+  // they never walked into view, so the cover showed only a red arrow.
+  // Spawn close (300–420px), walk in briefly, then pose the boar mid-
+  // telegraph: head down, '!' up, about to charge.
+  const s = world.state;
+  const place = (angle, dist) => {
+    const x = Math.max(40, Math.min(2300 - 40, s.player.x + Math.cos(angle) * dist));
+    const y = Math.max(40, Math.min(1500 - 40, s.player.y + Math.sin(angle) * dist));
+    return { x, y };
+  };
+  if (!s.enemies.some((e) => e.kind === 'boar')) {
+    const p = place(world.random.range(0, Math.PI * 2), 340);
+    s.enemies.push(createBoar(p.x, p.y));
+  }
+  if (!s.enemies.some((e) => e.kind === 'stalker')) {
+    const p = place(world.random.range(0, Math.PI * 2) + 2.1, 320);
+    s.enemies.push(createStalker(p.x, p.y));
+  }
+  for (let i = 0; i < 45; i += 1) world.step(STEP, autopilot(world.state, 'camp'));
+  const boar = s.enemies.find((e) => e.kind === 'boar');
+  if (boar) { boar.state = 'aim'; boar.telegraph = BOAR.telegraphSeconds; boar.cooldown = 99; }
+}
+
 /**
  * Set `world` to the named scene and return the screen to draw over it
  * and the best day to show.
@@ -186,6 +211,7 @@ export function stageShot(name, world) {
     runUntilClock(world, NIGHT_CLOCK, 'gather');
     runFor(world, 3, 'camp');
     ensureWolves(world, 4);
+    ensureNewFoes(world);
     return { screen: SCREEN_PLAY, best: 2 };
   }
   if (name === 'end') {
@@ -205,5 +231,6 @@ export function stageShot(name, world) {
   runUntilClock(world, COVER_CLOCK, 'gather');
   runFor(world, 1.5, 'camp');
   ensureWolves(world, 3);
+  ensureNewFoes(world);
   return { screen: SCREEN_PLAY, best: 2 };
 }
