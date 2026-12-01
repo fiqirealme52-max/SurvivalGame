@@ -1,9 +1,9 @@
 // The island itself: terrain, resources, the day-night clock, hunger and
 // warmth, gathering, crafting placement, fire fuel and the wolf clock.
 // Everything the renderer draws and the autopilot plays comes from here.
-import { WORLD, PLAYER, NEEDS, WOLF, FIRE, DAY_SECONDS } from './config.js';
-import { canAfford, payCost, eatBerry, eatCooked, drinkPond } from './crafting.js';
-import { spawnHowler, updateHowlers, hurtHowler } from './enemies.js';
+import { WORLD, PLAYER, NEEDS, WOLF, FIRE, DAY_SECONDS, FISH, POND, RUIN } from './config.js';
+import { canAfford, payCost, eatBerry, eatCooked, eatFish, drinkPond } from './crafting.js';
+import { spawnHowler, spawnBoar, spawnStalker, updateHowlers, updateSnares, hurtHowler } from './enemies.js';
 
 export const EVENT_NONE = 0;
 export const EVENT_GATHER = 1;
@@ -56,17 +56,18 @@ export function createWorld(random) {
       isDusk: false,
       player: {
         x: cx, y: cy, hp: PLAYER.maxHealth, hunger: 92, warmth: 100, stamina: PLAYER.maxStamina, thirst: 90, exhausted: false, hasAxe: false,
-        facing: 1, moving: false, swing: 0, hurtTimer: 0, gatherTimer: 0,
+        facing: 1, moving: false, swing: 0, hurtTimer: 0, gatherTimer: 0, fishTimer: 0,
       },
-      inv: { wood: 0, stone: 0, berry: 0, fibre: 0, cooked: 0, spear: 0 },
-      structures: [],
+      inv: { wood: 0, stone: 0, berry: 0, fibre: 0, cooked: 0, spear: 0, fish: 0 },
+      structures: [{ kind: 'ruin', x: RUIN.x, y: RUIN.y, hp: 100, lit: false, fuel: 0, flame: 0, looted: false }],
       resources,
       enemies: [],
       particles: [],
       floaters: [],
+      shake: 0,
       weather: { rain: 0, rainTarget: 0, rainTimer: 18, wind: 0.4 },
       score: { gathered: 0, crafted: 0, kills: 0 },
-      events: { hurt: false, gather: false, craft: false },
+      events: { hurt: false, gather: false, craft: false, snare: false, splash: false, charge: false },
       message: 'Gather wood and stone before dusk. Howlers come at night.',
       lastMessage: 'Gather wood and stone before dusk. Howlers come at night.',
       messageTimer: 0,
@@ -75,6 +76,8 @@ export function createWorld(random) {
       won: false,
       cause: '',
       spawnTimer: 5,
+      boarTimer: 22,
+      stalkerTimer: 10,
       dawnAnnounced: false,
     };
     return world.state;
@@ -102,7 +105,54 @@ export function createWorld(random) {
     return best;
   }
 
+  function nearestRuin(state, maxDist) {
+    for (const s of state.structures) {
+      if (s.kind !== 'ruin' || s.looted) continue;
+      if (Math.hypot(s.x - state.player.x, s.y - state.player.y) < maxDist) return s;
+    }
+    return null;
+  }
+
   function tryGather(state, dt) {
+    // The old ruins hold one cache, once: hold E beside the broken
+    // pillars and the chest gives up its wood, stone and fibre.
+    const ruin = nearestRuin(state, 95);
+    if (ruin) {
+      state.player.gatherTimer += dt;
+      if (state.player.gatherTimer < PLAYER.gatherSeconds) return;
+      state.player.gatherTimer = 0;
+      ruin.looted = true;
+      for (const [key, value] of Object.entries(RUIN.loot)) state.inv[key] += value;
+      state.score.gathered += 1;
+      state.events.gather = true;
+      state.floaters.push({ x: ruin.x, y: ruin.y - 40, text: '+6 wood +4 stone +3 fibre', life: 1.4, color: '#ffd27a' });
+      for (let i = 0; i < 10; i += 1) {
+        state.particles.push({ x: ruin.x, y: ruin.y - 10, kind: 'hit', life: 0.6, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 120, size: 3 });
+      }
+      state.message = 'The old cache: wood, stone and fibre. It will not refill.';
+      return;
+    }
+    // Fishing: no resource in reach, but the pond is — hold E at the
+    // water and a fish bites every couple of seconds, no luck roll.
+    const dPond = Math.hypot(POND.x - state.player.x, POND.y - state.player.y);
+    if (dPond < POND.radius && !nearestResource(state, 86)) {
+      state.player.fishTimer += dt;
+      state.player.gatherTimer = state.player.fishTimer;
+      if (state.player.fishTimer < FISH.catchSeconds) return;
+      state.player.fishTimer = 0;
+      state.player.gatherTimer = 0;
+      state.inv.fish += 1;
+      state.score.gathered += 1;
+      state.events.gather = true;
+      state.events.splash = true;
+      state.floaters.push({ x: state.player.x, y: state.player.y - 34, text: '+1 fish', life: 1, color: '#4fc3f7' });
+      for (let i = 0; i < 8; i += 1) {
+        state.particles.push({ x: POND.x + (state.player.x - POND.x) * 0.6, y: POND.y + (state.player.y - POND.y) * 0.6, kind: 'splash', life: 0.6, vx: (Math.random() - 0.5) * 120, vy: -Math.random() * 160, size: 3 });
+      }
+      state.message = 'Caught a fish! Eat it with [F] — +20 hunger.';
+      return;
+    }
+    state.player.fishTimer = 0;
     const target = nearestResource(state, 86);
     if (!target) { state.player.gatherTimer = 0; return; }
     state.player.gatherTimer += dt;
@@ -185,6 +235,12 @@ export function createWorld(random) {
     } else if (recipeId === 'torch') {
       payCost(state.inv, 'torch');
       state.structures.push({ kind: 'torch', x: px, y: py, hp: 100, lit: true, fuel: 100, flame: 0 });
+    } else if (recipeId === 'snare') {
+      payCost(state.inv, 'snare');
+      state.structures.push({ kind: 'snare', x: px, y: py, hp: 100, lit: false, fuel: 0, flame: 0, armed: true });
+      state.score.crafted += 1;
+      state.events.craft = true;
+      return 'Snare set — the first foe that steps in is hurt and rooted.';
     }
     state.score.crafted += 1;
     state.events.craft = true;
@@ -197,6 +253,10 @@ export function createWorld(random) {
     state.events.hurt = false;
     state.events.gather = false;
     state.events.craft = false;
+    state.events.snare = false;
+    state.events.splash = false;
+    state.events.charge = false;
+    state.shake = Math.max(0, (state.shake || 0) - dt * 20);
     let events = EVENT_NONE;
     state.elapsed += dt;
 
@@ -278,10 +338,10 @@ export function createWorld(random) {
     }
 
     if (input.gather) tryGather(state, dt);
-    else p.gatherTimer = 0;
+    else { p.gatherTimer = 0; p.fishTimer = 0; }
     if (input.swing) trySwing(state);
     if (input.craft) state.message = tryCraft(state, input.craft);
-    if (input.eat) state.message = state.inv.cooked > 0 ? eatCooked(state) : eatBerry(state);
+    if (input.eat) state.message = state.inv.cooked > 0 ? eatCooked(state) : state.inv.fish > 0 ? eatFish(state) : eatBerry(state);
     if (input.drink) state.message = drinkPond(state);
     if (input.feed) {
       const fire = nearestFire(state, 180);
@@ -302,8 +362,8 @@ export function createWorld(random) {
         s.fuel -= dt * (1 + w.rain * 1.6);
         if (s.fuel <= 0) { s.fuel = 0; s.lit = false; }
         if (s.lit && Math.hypot(s.x - p.x, s.y - p.y) < FIRE.lightRadius) nearLitFire = true;
-        if (s.lit && random.chance(dt * 6)) {
-          state.particles.push({ x: s.x + random.range(-8, 8), y: s.y - 6, kind: 'ember', life: random.range(0.6, 1.2), vx: w.wind * 14, vy: -46 });
+        if (s.lit && random.chance(dt * 10)) {
+          state.particles.push({ x: s.x + random.range(-8, 8), y: s.y - 6, kind: 'ember', life: random.range(0.6, 1.4), vx: w.wind * 14 + random.range(-6, 6), vy: random.range(-58, -34), size: 2.5 });
         }
       }
       if (s.kind === 'torch' && s.lit && Math.hypot(s.x - p.x, s.y - p.y) < 120) nearLitFire = true;
@@ -327,16 +387,42 @@ export function createWorld(random) {
     // --- howlers: spawn at night, hunt, chew fences, fear firelight ---
     // Each night survived, the pack comes bigger and faster: night 2
     // spawns every 5s with up to 7 wolves, night 3 every 4s with 9.
+    // Day 2 onward a boar roams the isle by day and night; night 2 adds
+    // stalkers that dart in, hit once, and fall back. Caps stay low on
+    // purpose: the new foes must make the nights richer, not unwinnable.
+    const countKind = (kind) => state.enemies.filter((e) => e.kind === kind).length;
+    if (state.day >= 2 && !state.isNight) {
+      state.boarTimer -= dt;
+      if (state.boarTimer <= 0 && countKind('boar') < 2) {
+        spawnBoar(state, random);
+        state.boarTimer = 28;
+        state.message = 'A boar roots through the brush — it charges in a straight line.';
+      }
+    }
     if (state.isNight) {
       state.spawnTimer -= dt;
       const maxPack = WOLF.maxPack + (state.day - 1) * 2;
       const interval = Math.max(4, WOLF.spawnIntervalNight - (state.day - 1) * 2);
-      if (state.spawnTimer <= 0 && state.enemies.length < maxPack) {
+      if (state.spawnTimer <= 0 && countKind('wolf') < maxPack) {
         spawnHowler(state, random);
         state.spawnTimer = interval;
         if (!state.enemies[0]?.howled) state.message = 'Howling in the dark — stay in the firelight!';
       }
+      if (state.day >= 2) {
+        state.boarTimer -= dt;
+        if (state.boarTimer <= 0 && countKind('boar') < 1) {
+          spawnBoar(state, random);
+          state.boarTimer = 35;
+        }
+        state.stalkerTimer -= dt;
+        if (state.stalkerTimer <= 0 && countKind('stalker') < 2) {
+          spawnStalker(state, random);
+          state.stalkerTimer = 13;
+          state.message = 'Something fast moves at the edge of the firelight…';
+        }
+      }
     }
+    updateSnares(state, dt);
     updateHowlers(state, dt, random);
     if (state.events.hurt) events |= EVENT_HURT;
     if (state.events.gather) events |= EVENT_GATHER;
