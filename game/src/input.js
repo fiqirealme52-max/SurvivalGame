@@ -1,12 +1,12 @@
-// Keyboard + mouse input. WASD/arrows move, E gathers (hold it), Space
-// swings the lantern-staff, 1-7 craft or cook, F eats a berry, Q drinks
-// at the pond, R feeds the fire, Shift sprints, P pauses.
+// Keyboard + mouse input. WASD/arrows move, E gathers (hold it) and fishes
+// at the pond, Space swings the lantern-staff, 1-8 craft or cook, F eats a
+// berry or fish, Q drinks at the pond, R feeds the fire, Shift sprints, P pauses.
 // Clicking the canvas also swings. Actions are consumed once per frame, so
 // a key press never fires twice — except gathering, which is held.
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 
-const KEY_CRAFT = { Digit1: 'fire', Digit2: 'fence', Digit3: 'torch', Digit4: 'spear', Digit5: 'cook', Digit6: 'bandage', Digit7: 'axe' };
+const KEY_CRAFT = { Digit1: 'fire', Digit2: 'fence', Digit3: 'torch', Digit4: 'spear', Digit5: 'cook', Digit6: 'bandage', Digit7: 'axe', Digit8: 'snare' };
 
 export function createInput(canvas) {
   const keys = new Set();
