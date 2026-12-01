@@ -28,6 +28,16 @@ You are Wren, keeper of the last lantern on Emberfall Isle.
   spawning every 5s, 90 health each) — so night 2 is a real second
   fight, not a repeat. If the fire dies mid-night, the wolves hunt
   at once instead of circling.
+- **New foes, day 2 onward.** Boars roam the isle from day 2: thick
+  hide, slow approach, then a telegraphed straight-line charge — step
+  aside when it paws the ground and lowers its head. Stalkers hunt
+  only on night 2: fast, frail, they dart in for one quick bite and
+  fall back out of reach. Both fear a lit fire the way howlers do.
+- **Traps and fishing.** A snare trap (1 wood + 2 fibre, key 8) set
+  on the ground hurts and roots the first foe that steps into it.
+  Hold gather at the pond to fish — one fish every couple of seconds,
+  +20 hunger when eaten. The old ruins north-east of the isle hide one
+  cache of wood, stone and fibre; hold gather beside them to open it.
 - **Choices that cost.** Wood burned to feed the fire cannot become a
   fence. Stone spent on a spear cannot become a campfire. A berry eaten
   raw gives +10 hunger now; the same berry cooked at a lit fire gives
@@ -49,9 +59,10 @@ You are Wren, keeper of the last lantern on Emberfall Isle.
 | WASD / arrows | Move (hold Shift to sprint — faster, burns stamina) |
 | E | Gather (hold near a tree, rock, bush or grass) |
 | Space / click | Swing the lantern-staff |
-| 1–7 | Campfire / spike fence / torch post / ember spear / cook berry / bandage / stone axe |
-| F | Eat (cooked berry first, then raw) |
+| 1–8 | Campfire / spike fence / torch post / ember spear / cook berry / bandage / stone axe / snare trap |
+| F | Eat (cooked berry first, then fish, then raw) |
 | Q | Drink from the pond (south-west of the clearing) |
+| E | Gather — hold at the pond to fish, hold at the ruins to loot the cache |
 | R | Feed the nearest campfire with wood |
 | P / Esc | Pause |
 
@@ -74,8 +85,8 @@ fight at the fire, and the title screen.
 - `game/src/input.js` — keyboard and mouse input
 - `game/src/world.js` — island, clock, needs, gathering, crafting
 - `game/src/crafting.js` — recipes and their trade-offs
-- `game/src/enemies.js` — howler spawning, stalking, bold rushes and fence-chewing
-- `game/src/render.js` — canvas drawing, day-night light, HUD
+- `game/src/enemies.js` — howler spawning, stalking, bold rushes and fence-chewing; boar charges and stalker hit-and-runs; snare triggers
+- `game/src/render.js` — canvas drawing, day-night light, HUD, moon and fog, hit sparks and death poofs, screen shake
 - `game/src/shots.js` — deterministic screenshot scenes (autopilot)
 - `game/src/main.js` — boot and the fixed-step game loop
 
