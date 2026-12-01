@@ -31,6 +31,10 @@ export const RECIPES = {
     name: 'Stone axe', key: '7', wood: 2, stone: 2, berry: 0, fibre: 0,
     text: '2 wood + 2 stone — gather twice as fast',
   },
+  snare: {
+    name: 'Snare trap', key: '8', wood: 1, stone: 0, berry: 0, fibre: 2,
+    text: '1 wood + 2 fibre — hurts and roots the first foe that steps in',
+  },
 };
 
 export function canAfford(inv, recipeId) {
@@ -65,6 +69,15 @@ export function eatCooked(state) {
   state.player.hunger = Math.min(100, state.player.hunger + 38);
   state.player.hp = Math.min(100, state.player.hp + 6);
   return 'Ate a cooked glowberry. +38 hunger, +6 health.';
+}
+
+/** A caught fish: real food, straight from the pond. */
+export function eatFish(state) {
+  if (state.inv.fish <= 0) return 'No fish — hold [E] at the pond to catch one.';
+  state.inv.fish -= 1;
+  state.player.hunger = Math.min(100, state.player.hunger + 20);
+  state.player.thirst = Math.min(100, state.player.thirst + 5);
+  return 'Ate a fresh-caught fish. +20 hunger.';
 }
 
 /** The pond south-west of the clearing is the island's only water. */
