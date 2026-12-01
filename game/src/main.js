@@ -122,6 +122,9 @@ function runGame() {
     else if (world.state.events.hurt) audio.playHurt();
     else if (world.state.events.gather) audio.playGather();
     else if (world.state.events.craft) audio.playCraft();
+    if (world.state.events.snare) audio.playSnare();
+    if (world.state.events.splash) audio.playSplash();
+    if (world.state.events.charge) audio.playCharge();
     if (events & EVENT_DAWN) audio.playDawn();
     void before;
   }
