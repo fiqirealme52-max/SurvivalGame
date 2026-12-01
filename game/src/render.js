@@ -173,7 +173,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawStructure(s) {
+  function drawStructure(s, state) {
     const x = s.x - camera.x;
     const y = s.y - camera.y;
     if (s.kind === 'fire') {
@@ -210,6 +210,42 @@ export function createRenderer(canvas) {
       ctx.fillStyle = '#6a4a2a';
       ctx.fillRect(x - 3, y - 18, 6, 30);
       drawFlame(x, y - 22, 0.55, s.flame);
+    } else if (s.kind === 'snare') {
+      // A fibre loop pinned flat, with a trip-stick — armed until it fires.
+      ctx.strokeStyle = PALETTE.snare;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(x, y, 20, 10, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y, 12, 6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#8a6238';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - 20, y - 8); ctx.lineTo(x - 26, y - 18); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 20, y - 8); ctx.lineTo(x + 26, y - 18); ctx.stroke();
+    } else if (s.kind === 'ruin') {
+      // Broken pillars and a chest: the one cache on the isle.
+      ctx.fillStyle = PALETTE.ruinStone;
+      ctx.fillRect(x - 44, y - 34, 12, 46);
+      ctx.fillRect(x + 32, y - 26, 12, 38);
+      ctx.fillStyle = '#6a6f77';
+      ctx.beginPath(); ctx.moveTo(x - 52, y - 34); ctx.lineTo(x - 32, y - 34); ctx.lineTo(x - 42, y - 48); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5a3a20';
+      ctx.fillRect(x - 18, y - 6, 36, 20);
+      ctx.fillStyle = '#8a6238';
+      ctx.fillRect(x - 18, y - 14, 36, 10);
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(x - 3, y - 12, 6, 6);
+      if (!s.looted) {
+        ctx.fillStyle = 'rgba(255,210,122,0.5)';
+        ctx.beginPath(); ctx.arc(x, y - 4, 26 + Math.sin(state.elapsed * 3) * 3, 0, Math.PI * 2); ctx.fill();
+        // The hint only when it fits: the tally panel covers the top
+        // right, so a ruin parked there showed a clipped "OLD".
+        if (x < 910 && y > 70) {
+          ctx.fillStyle = '#ffd27a';
+          ctx.font = `bold 12px ${FONT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('OLD CACHE — hold [E]', x, y - 52);
+          ctx.textAlign = 'left';
+        }
+      }
     }
   }
 
@@ -280,11 +316,29 @@ export function createRenderer(canvas) {
       ctx.lineTo(x + Math.cos(ang) * 52 * p.facing, y + Math.sin(ang) * 52);
       ctx.stroke();
     }
-    // Gather progress ring.
+    // Gather progress ring. Capped at one full turn: while fishing the
+    // timer runs to 2.5s and an uncapped ring would spin five times.
     if (p.gatherTimer > 0) {
       ctx.strokeStyle = '#ffe08a';
       ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(x, y - 36, 12, -Math.PI / 2, -Math.PI / 2 + (p.gatherTimer / 0.5) * Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y - 36, 12, -Math.PI / 2, -Math.PI / 2 + (Math.min(p.gatherTimer, 0.5) / 0.5) * Math.PI * 2); ctx.stroke();
+    }
+    // Fishing: a bobber on the water between the keeper and the pond,
+    // with a ripple that grows while the fish circles it.
+    if (p.fishTimer > 0) {
+      const pondX = 420 - camera.x;
+      const pondY = 1150 - camera.y;
+      const d = Math.max(1, Math.hypot(pondX - x, pondY - y));
+      const bx = x + ((pondX - x) / d) * 46;
+      const by = y + ((pondY - y) / d) * 46;
+      const ph = (p.fishTimer % 0.6) / 0.6;
+      ctx.strokeStyle = `rgba(180,220,255,${0.7 * (1 - ph)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, by, 6 + ph * 18, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ff5340';
+      ctx.beginPath(); ctx.arc(bx, by - 4, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(bx, by - 6, 2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = PALETTE.hudText;
     ctx.font = `bold 13px ${FONT}`;
@@ -333,6 +387,92 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  function drawBoar(w, state) {
+    const x = w.x - camera.x;
+    const y = w.y - camera.y;
+    if (x < -90 || x > VIEW.width + 90 || y < -90 || y > VIEW.height + 90) return;
+    const shakeX = w.state === 'aim' ? (Math.random() - 0.5) * 4 : 0;
+    ctx.save();
+    ctx.translate(x + shakeX, y);
+    ctx.scale(1.2, 1.2);
+    ctx.translate(-x, -y);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x, y + 16, 26, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // Bristled back, bulky body.
+    ctx.fillStyle = w.hurtTimer > 0 ? '#8a6a5a' : PALETTE.boar;
+    ctx.beginPath(); ctx.ellipse(x, y, 30, 18, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.boarBristle;
+    for (let i = -2; i <= 2; i += 1) {
+      ctx.beginPath(); ctx.moveTo(x + i * 10 - 4, y - 12); ctx.lineTo(x + i * 10, y - 24); ctx.lineTo(x + i * 10 + 4, y - 12); ctx.closePath(); ctx.fill();
+    }
+    const dir = state.player.x >= w.x ? 1 : -1;
+    ctx.fillStyle = w.hurtTimer > 0 ? '#8a6a5a' : PALETTE.boar;
+    ctx.beginPath(); ctx.arc(x + dir * 26, y - 4, 13, 0, Math.PI * 2); ctx.fill();
+    // Snout + tusks.
+    ctx.fillStyle = '#4a2f1c';
+    ctx.beginPath(); ctx.ellipse(x + dir * 38, y, 8, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.boarTusk;
+    ctx.beginPath(); ctx.moveTo(x + dir * 34, y + 4); ctx.lineTo(x + dir * 40, y - 8); ctx.lineTo(x + dir * 44, y + 2); ctx.closePath(); ctx.fill();
+    // Eyes: red while it aims, pale otherwise.
+    ctx.fillStyle = w.state === 'aim' ? '#ff5340' : '#ffd27a';
+    ctx.beginPath(); ctx.arc(x + dir * 28, y - 9, 3.4, 0, Math.PI * 2); ctx.fill();
+    if (w.state === 'aim') {
+      ctx.fillStyle = '#ff5340';
+      ctx.font = `bold 13px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('!', x, y - 38);
+      ctx.textAlign = 'left';
+    }
+    if (w.hp < 120 + (state.day - 1) * 10) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(x - 24, y - 48, 48, 5);
+      ctx.fillStyle = PALETTE.danger;
+      ctx.fillRect(x - 24, y - 48, 48 * (w.hp / (120 + (state.day - 1) * 10)), 5);
+    }
+    ctx.restore();
+  }
+
+  function drawStalker(w, state) {
+    const x = w.x - camera.x;
+    const y = w.y - camera.y;
+    if (x < -90 || x > VIEW.width + 90 || y < -90 || y > VIEW.height + 90) return;
+    const lean = w.state === 'retreat' ? -0.25 : 0.25;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.15, 1.15);
+    ctx.translate(-x, -y);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x, y + 14, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // Slim hooded figure, leaning into the run.
+    ctx.fillStyle = w.hurtTimer > 0 ? '#6a5a7a' : PALETTE.stalker;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 26);
+    ctx.quadraticCurveTo(x + 14 + lean * 20, y - 4, x + 10 + lean * 16, y + 16);
+    ctx.quadraticCurveTo(x, y + 20, x - 10 + lean * 16, y + 16);
+    ctx.quadraticCurveTo(x - 14 + lean * 20, y - 4, x, y - 26);
+    ctx.fill();
+    const dir = state.player.x >= w.x ? 1 : -1;
+    ctx.fillStyle = '#3a3049';
+    ctx.beginPath(); ctx.arc(x + dir * 3, y - 20, 9, 0, Math.PI * 2); ctx.fill();
+    // Pale green eyes — the only bright thing on it.
+    ctx.fillStyle = PALETTE.stalkerEye;
+    ctx.beginPath(); ctx.arc(x + dir * 6, y - 21, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + dir * 0, y - 21, 3.4, 0, Math.PI * 2); ctx.fill();
+    if (w.hp < 45) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(x - 16, y - 40, 32, 5);
+      ctx.fillStyle = PALETTE.danger;
+      ctx.fillRect(x - 16, y - 40, 32 * (w.hp / 45), 5);
+    }
+    ctx.restore();
+  }
+
+  function drawEnemy(w, state) {
+    if (w.kind === 'boar') return drawBoar(w, state);
+    if (w.kind === 'stalker') return drawStalker(w, state);
+    return drawWolf(w, state);
+  }
+
   function drawNight(state, daylight) {
     const darkness = 1 - daylight;
     if (darkness <= 0.02) return;
@@ -364,8 +504,20 @@ export function createRenderer(canvas) {
       for (let i = -3; i <= 3; i += 1) ctx.fillRect(i * 190 - 40, -80, 70, VIEW.height + 160);
       ctx.restore();
     }
-    // Stars and the moon, at night.
+    // Stars, the moon, and a thin fog that drifts with the wind.
     if (state.isNight) {
+      const moonX = VIEW.width - 380;
+      const moonY = 88;
+      const halo = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 70);
+      halo.addColorStop(0, 'rgba(232,228,200,0.35)');
+      halo.addColorStop(1, 'rgba(232,228,200,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(moonX, moonY, 70, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PALETTE.moon;
+      ctx.beginPath(); ctx.arc(moonX, moonY, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(180,175,150,0.5)';
+      ctx.beginPath(); ctx.arc(moonX - 8, moonY - 4, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(moonX + 7, moonY + 8, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       for (let i = 0; i < 40; i += 1) {
         const sx = hash(i + 900) * VIEW.width;
@@ -379,6 +531,13 @@ export function createRenderer(canvas) {
         const glow = 0.35 + 0.35 * Math.sin(state.elapsed * 2 + i * 2.1);
         ctx.fillStyle = `rgba(190,255,140,${Math.max(0.08, glow)})`;
         ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Thin fog: slow pale bands sliding with the wind, barely there.
+      for (let i = 0; i < 3; i += 1) {
+        const fogX = ((hash(i + 1200) * VIEW.width + state.elapsed * (8 + i * 4) * (state.weather.wind >= 0 ? 1 : -1)) % (VIEW.width + 400)) - 200;
+        const fogY = 180 + i * 180 + Math.sin(state.elapsed * 0.2 + i * 2) * 20;
+        ctx.fillStyle = 'rgba(200,210,230,0.05)';
+        ctx.beginPath(); ctx.ellipse(fogX, fogY, 320, 34, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
@@ -398,8 +557,20 @@ export function createRenderer(canvas) {
     for (const pt of state.particles) {
       const x = pt.x - camera.x;
       const y = pt.y - camera.y;
-      ctx.fillStyle = pt.kind === 'ember' ? 'rgba(255,150,50,0.9)' : 'rgba(220,200,120,0.8)';
-      ctx.beginPath(); ctx.arc(x, y, pt.kind === 'ember' ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      const size = pt.size || 3;
+      if (pt.kind === 'poof') {
+        ctx.fillStyle = `rgba(200,195,185,${Math.max(0, Math.min(0.7, pt.life))})`;
+        ctx.beginPath(); ctx.arc(x, y, size * (1.6 - pt.life * 0.8), 0, Math.PI * 2); ctx.fill();
+      } else if (pt.kind === 'hit') {
+        ctx.fillStyle = `rgba(255,220,120,${Math.max(0, Math.min(1, pt.life * 2))})`;
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.kind === 'splash') {
+        ctx.fillStyle = `rgba(120,200,255,${Math.max(0, Math.min(1, pt.life * 2))})`;
+        ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = pt.kind === 'ember' ? 'rgba(255,150,50,0.9)' : 'rgba(220,200,120,0.8)';
+        ctx.beginPath(); ctx.arc(x, y, pt.kind === 'ember' ? 2.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
     for (const f of state.floaters) {
       ctx.fillStyle = f.color;
@@ -434,7 +605,7 @@ export function createRenderer(canvas) {
       ctx.moveTo(cx, cy - 12); ctx.lineTo(cx + 10, cy + 8); ctx.lineTo(cx - 10, cy + 8); ctx.closePath(); ctx.fill();
       ctx.font = `bold 12px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('HOWLER', cx, cy - 20);
+      ctx.fillText(w.kind === 'boar' ? 'BOAR' : w.kind === 'stalker' ? 'STALKER' : 'HOWLER', cx, cy - 20);
       ctx.textAlign = 'left';
     }
   }
@@ -470,6 +641,12 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = '#f4ead2';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(cx - 3, cy - 6); ctx.quadraticCurveTo(cx - 5, cy - 10, cx - 2, cy - 12); ctx.stroke();
+    } else if (key === 'fish') {
+      ctx.fillStyle = '#4fc3f7';
+      ctx.beginPath(); ctx.ellipse(cx, cy, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx + 9, cy); ctx.lineTo(cx + 15, cy - 5); ctx.lineTo(cx + 15, cy + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#0b2a3a';
+      ctx.beginPath(); ctx.arc(cx - 5, cy - 1, 1.6, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.strokeStyle = '#e8d9a0';
       ctx.lineWidth = 3;
@@ -555,7 +732,7 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.hudText;
     ctx.font = `bold 15px ${FONT}`;
     ctx.fillText(`Gathered ${state.score.gathered}  •  Crafted ${state.score.crafted}`, 1022, 36);
-    ctx.fillText(`Howlers down ${state.score.kills}`, 1022, 60);
+    ctx.fillText(`Foes down ${state.score.kills}`, 1022, 60);
     const fire = state.structures.find((s) => s.kind === 'fire');
     if (!fire) {
       ctx.fillStyle = PALETTE.hudMuted;
@@ -580,7 +757,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = PALETTE.danger;
       ctx.font = `bold 17px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText(`⚠ ${state.enemies.length} HOWLER${state.enemies.length > 1 ? 'S' : ''} NEAR — STAY IN THE FIRELIGHT`, 640, 38);
+      ctx.fillText(`⚠ ${state.enemies.length} FOE${state.enemies.length > 1 ? 'S' : ''} NEAR — STAY IN THE FIRELIGHT`, 640, 38);
       ctx.textAlign = 'left';
     }
 
@@ -591,14 +768,15 @@ export function createRenderer(canvas) {
       { key: 'berry', label: 'BERRY', count: state.inv.berry, color: '#b678e8' },
       { key: 'fibre', label: 'FIBRE', count: state.inv.fibre, color: '#d8c25a' },
       { key: 'cooked', label: 'COOKED', count: state.inv.cooked, color: '#ff9a3c' },
+      { key: 'fish', label: 'FISH', count: state.inv.fish, color: '#4fc3f7' },
       { key: 'spear', label: 'SPEAR', count: state.inv.spear, color: '#e8d9a0' },
     ];
-    panel(14, 596, 396, 110);
+    panel(14, 596, 452, 110);
     ctx.fillStyle = PALETTE.hudText;
     ctx.font = `bold 13px ${FONT}`;
     ctx.fillText('INVENTORY', 26, 616);
     slots.forEach((s, i) => {
-      const x = 26 + i * 64;
+      const x = 26 + i * 60;
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillRect(x, 626, 54, 54);
       ctx.strokeStyle = s.count > 0 ? '#c9a35a' : 'rgba(200,180,140,0.35)';
@@ -623,13 +801,14 @@ export function createRenderer(canvas) {
       { key: '5', name: 'Cook berry', cost: '1 berry at a lit fire', ok: state.inv.berry >= 1 },
       { key: '6', name: 'Bandage', cost: '1 fibre — heals 25', ok: state.inv.fibre >= 1 },
       { key: '7', name: 'Stone axe', cost: '2 wood + 2 stone', ok: state.inv.wood >= 2 && state.inv.stone >= 2 && !state.player.hasAxe },
+      { key: '8', name: 'Snare trap', cost: '1 wood + 2 fibre', ok: state.inv.wood >= 1 && state.inv.fibre >= 2 },
     ];
-    panel(880, 478, 386, 226);
+    panel(880, 452, 386, 252);
     ctx.fillStyle = PALETTE.hudText;
     ctx.font = `bold 14px ${FONT}`;
-    ctx.fillText('CRAFT  —  spend one resource to save another', 894, 500);
+    ctx.fillText('CRAFT  —  spend one resource to save another', 894, 474);
     crafts.forEach((c, i) => {
-      const y = 522 + i * 28;
+      const y = 496 + i * 28;
       ctx.fillStyle = c.ok ? PALETTE.good : PALETTE.hudMuted;
       ctx.font = `bold 14px ${FONT}`;
       ctx.fillText(`[${c.key}] ${c.name}`, 894, y);
@@ -640,14 +819,14 @@ export function createRenderer(canvas) {
 
     // Message + controls, bottom-centre.
     ctx.fillStyle = 'rgba(16,24,30,0.75)';
-    ctx.fillRect(430, 668, 420, 38);
+    ctx.fillRect(478, 668, 388, 38);
     ctx.fillStyle = PALETTE.hudText;
     ctx.font = `13px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(state.message, 640, 682);
+    ctx.fillText(state.message, 672, 682);
     ctx.fillStyle = PALETTE.hudMuted;
-    ctx.font = `12px ${FONT}`;
-    ctx.fillText('WASD move • E gather • SPACE swing • SHIFT sprint • F eat • Q drink • R feed fire', 640, 699);
+    ctx.font = `11px ${FONT}`;
+    ctx.fillText('WASD move • E gather • SPACE swing • SHIFT sprint • F eat • Q drink', 672, 699);
     ctx.textAlign = 'left';
   }
 
@@ -663,10 +842,11 @@ export function createRenderer(canvas) {
     ctx.fillText('Keep the lantern lit. Gather, build, and survive the howlers.', 640, 262);
     ctx.font = `17px ${FONT}`;
     ctx.fillStyle = PALETTE.hudMuted;
-    ctx.fillText('WASD move  •  E gather wood, stone, berries, fibre  •  1–7 craft & cook', 640, 320);
+    ctx.fillText('WASD move  •  E gather wood, stone, berries, fibre — or fish at the pond', 640, 320);
     ctx.fillText('SPACE swing your staff  •  SHIFT sprint  •  F eat  •  Q drink at the pond  •  R feed the fire  •  P pause', 640, 348);
-    ctx.fillText('By day, gather. At dusk, build. At night, stay in the firelight —', 640, 392);
-    ctx.fillText('wood burned for warmth cannot become a fence.', 640, 418);
+    ctx.fillText('1–8 craft, cook & snare — boars charge by day, stalkers hunt by night.', 640, 376);
+    ctx.fillText('By day, gather. At dusk, build. At night, stay in the firelight —', 640, 398);
+    ctx.fillText('wood burned for warmth cannot become a fence.', 640, 424);
     ctx.fillStyle = '#ffd27a';
     ctx.font = `bold 18px ${FONT}`;
     ctx.fillText('Goal: survive two nights — dawn of day 3 is victory.', 640, 448);
@@ -701,7 +881,7 @@ export function createRenderer(canvas) {
     }
     ctx.font = `18px ${FONT}`;
     ctx.fillStyle = PALETTE.hudMuted;
-    ctx.fillText(`Gathered ${state.score.gathered}  •  Crafted ${state.score.crafted}  •  Howlers down ${state.score.kills}`, 640, 340);
+    ctx.fillText(`Gathered ${state.score.gathered}  •  Crafted ${state.score.crafted}  •  Foes down ${state.score.kills}`, 640, 340);
     ctx.fillStyle = '#ffd27a';
     ctx.font = `bold 20px ${FONT}`;
     ctx.fillText('Press SPACE to try again', 640, 400);
@@ -715,6 +895,9 @@ export function createRenderer(canvas) {
     const oy = (canvas.height - VIEW.height * scale) / 2;
     ctx.setTransform(scale, 0, 0, scale, ox, oy);
     ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+    // Screen shake: a hurt keeper feels the hit for a fraction of a second.
+    const sh = state.shake || 0;
+    if (sh > 0.2) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
 
     camera.x = Math.max(0, Math.min(WORLD.width - VIEW.width, state.player.x - VIEW.width / 2));
     camera.y = Math.max(0, Math.min(WORLD.height - VIEW.height, state.player.y - VIEW.height / 2));
@@ -722,8 +905,8 @@ export function createRenderer(canvas) {
 
     drawGround(state, daylight);
     for (const r of state.resources) drawResource(r);
-    for (const s of state.structures) drawStructure(s);
-    for (const w of state.enemies) drawWolf(w, state);
+    for (const s of state.structures) drawStructure(s, state);
+    for (const w of state.enemies) drawEnemy(w, state);
     drawParticles(state);
     drawNight(state, daylight);
     drawRain(state);
