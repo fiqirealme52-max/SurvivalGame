@@ -54,6 +54,42 @@ export const WOLF = {
   fearOfFire: 185,
 };
 
+/** Boar: thick hide, charges in a straight line after a visible telegraph. */
+export const BOAR = {
+  radius: 26,
+  speed: 108,
+  health: 120,
+  chargeDamage: 16,
+  bumpDamage: 8,
+  chargeSpeed: 330,
+  chargeRange: 340,
+  telegraphSeconds: 0.8,
+  chargeSeconds: 0.65,
+  recoverSeconds: 1.2,
+  cooldownSeconds: 2.5,
+};
+
+/** Stalker: fast, thin, hits once and falls back out of reach. */
+export const STALKER = {
+  radius: 18,
+  speed: 208,
+  health: 45,
+  damage: 9,
+  attackSeconds: 1.6,
+  retreatSeconds: 1.8,
+  retreatSpeed: 250,
+};
+
+/** A snare: one-use trap, hurts and roots the first foe that steps in. */
+export const SNARE = { damage: 40, rootSeconds: 2.5, triggerRadius: 48 };
+
+/** Fishing: hold gather at the pond; one fish per catch, no luck roll. */
+export const FISH = { catchSeconds: 2.5, hunger: 20 };
+
+/** The pond and the old ruins, fixed landmarks of the isle. */
+export const POND = { x: 420, y: 1150, radius: 200 };
+export const RUIN = { x: 1750, y: 380, loot: { wood: 6, stone: 4, fibre: 3 } };
+
 export const FIRE = {
   lightRadius: 210,
   fuelSeconds: 34,
@@ -77,6 +113,14 @@ export const PALETTE = {
   lantern: '#ffd27a',
   wolf: '#4a4f5e',
   wolfEye: '#ff5340',
+  boar: '#6b4a2e',
+  boarBristle: '#3d2716',
+  boarTusk: '#f4ead2',
+  stalker: '#4a4060',
+  stalkerEye: '#c9f27a',
+  snare: '#d8c25a',
+  ruinStone: '#7d838c',
+  moon: '#e8e4c8',
   fireCore: '#ffd27a',
   fireEdge: '#ff7a2a',
   hudPanel: 'rgba(16, 24, 30, 0.82)',
