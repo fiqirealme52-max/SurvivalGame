@@ -46,6 +46,10 @@ export function createAudio() {
   function playHit() { tone(220, 0.08, 'square', 0.1); }
   function playEat() { tone(520, 0.1, 'sine', 0.1); tone(780, 0.12, 'sine', 0.08); }
   function playHowl() { tone(311, 0.7, 'sine', 0.06); tone(466, 0.7, 'sine', 0.04); }
+  function playSnare() { tone(880, 0.06, 'square', 0.1); tone(180, 0.12, 'triangle', 0.12); }
+  function playSplash() { tone(420, 0.12, 'sine', 0.08); tone(640, 0.1, 'sine', 0.06); }
+  function playCharge() { tone(90, 0.3, 'sawtooth', 0.12); tone(130, 0.2, 'square', 0.07); }
+  function playStalker() { tone(740, 0.25, 'sine', 0.05); tone(988, 0.3, 'sine', 0.04); }
   function playDawn() { tone(523, 0.3, 'triangle', 0.09); tone(659, 0.4, 'triangle', 0.09); }
 
   // One soft melody note every couple of seconds while playing.
@@ -58,5 +62,5 @@ export function createAudio() {
     melodyStep += 1;
   }
 
-  return { unlock, playGather, playChop, playCraft, playHurt, playHit, playEat, playHowl, playDawn, tickMelody };
+  return { unlock, playGather, playChop, playCraft, playHurt, playHit, playEat, playHowl, playDawn, playSnare, playSplash, playCharge, playStalker, tickMelody };
 }
